@@ -14,13 +14,13 @@ import time
 import gi
 
 gi.require_version("Gimp", "3.0")
-from gi.repository import Gimp, Gio, GLib  # noqa: E402
+from gi.repository import Gimp, Gio, GLib
 
-from . import config as config_mod  # noqa: E402
-from . import gimp_env, logsetup, storage  # noqa: E402
-from .changes import SkipTracker  # noqa: E402
-from .fsutil import unlink_quietly  # noqa: E402
-from .planner import ImageState, Planner  # noqa: E402
+from . import config as config_mod
+from . import gimp_env, logsetup, storage
+from .changes import SkipTracker
+from .fsutil import unlink_quietly
+from .planner import ImageState, Planner
 
 TICK_SECONDS = 30
 STARTUP_DELAY_SECONDS = 5  # let GIMP finish starting before we talk to it

@@ -15,6 +15,11 @@ start and **File ▸ Recover Autosaved Images…** brings your work back.
 > maintainer directs the work and tests every change in GIMP. It is provided
 > as is, without warranty; report problems in the issues.
 
+> [!IMPORTANT]
+> So far it has only been tested with GIMP 3.2 from Flatpak on Linux. Other
+> installs (native Linux packages, Windows, macOS) should work but are
+> untested; reports are welcome.
+
 ## Install
 
 1. Download the zip from the [latest release](../../releases/latest).

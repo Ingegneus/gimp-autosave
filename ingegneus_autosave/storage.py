@@ -72,7 +72,7 @@ class Session:
         self._started = clock()
 
     @classmethod
-    def create(cls, root: Path, clock=time.time, pid: int | None = None) -> "Session":
+    def create(cls, root: Path, clock=time.time, pid: int | None = None) -> Session:
         session = cls(root, make_session_id(clock(), pid or os.getpid()), clock)
         session.open()
         return session
@@ -315,18 +315,17 @@ def copy_for_recovery(backup: Backup, fallback_dir: Path, now: float) -> Path:
         while target.exists():
             target = folder / f"{stem}-recovered-{stamp}-{n}.xcf"
             n += 1
+        created = False
         try:
             folder.mkdir(parents=True, exist_ok=True)
-            with open(backup.latest, "rb") as src_fh:
-                with open(target, "xb") as dst_fh:  # "x": never overwrite
-                    try:
-                        shutil.copyfileobj(src_fh, dst_fh)
-                    except OSError:
-                        dst_fh.close()
-                        unlink_quietly(target)  # don't leave a partial copy
-                        raise
+            # "x": never overwrite an existing file
+            with open(backup.latest, "rb") as src_fh, open(target, "xb") as dst_fh:
+                created = True
+                shutil.copyfileobj(src_fh, dst_fh)
             return target
         except OSError as exc:
+            if created:
+                unlink_quietly(target)  # don't leave a partial copy
             error = exc
     assert error is not None
     raise error

@@ -24,7 +24,7 @@ class FileLock:
         """Try to take the lock without blocking. Returns True on success."""
         if self._fh is not None:
             return True
-        fh = open(self.path, "a+b")
+        fh = open(self.path, "a+b")  # noqa: SIM115 -- held open for the lock's lifetime
         try:
             if os.name == "nt":
                 import msvcrt

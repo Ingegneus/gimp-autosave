@@ -1,0 +1,22 @@
+# Lint rules are listed explicitly so a new ruff release cannot change what CI
+# checks. CI pins the same ruff version (.github/workflows/ci.yml).
+line-length = 100
+target-version = "py310"
+
+[lint]
+select = [
+  "E", "W",   # pycodestyle
+  "F",        # pyflakes: undefined names, unused imports
+  "I",        # import order
+  "UP",       # modern syntax for the target Python
+  "B",        # likely bugs
+  "SIM",      # simplifications
+  "RUF",      # ruff-specific checks
+]
+# The UI text deliberately uses typographic characters (▸ “ ” …).
+ignore = ["RUF001"]
+
+[lint.per-file-ignores]
+# gi.require_version() must run before importing from gi.repository.
+"ingegneus-autosave.py" = ["E402"]
+"ingegneus_autosave/*.py" = ["E402"]

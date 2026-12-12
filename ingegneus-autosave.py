@@ -10,12 +10,12 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version("Gimp", "3.0")
-from gi.repository import Gimp  # noqa: E402
+from gi.repository import Gimp
 
-from ingegneus_autosave import (  # noqa: E402
+from ingegneus_autosave import (
     PROC_DAEMON,
     PROC_RECOVER,
     PROC_SETTINGS,

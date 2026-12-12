@@ -50,8 +50,9 @@ class ConfigTests(unittest.TestCase):
 
     def test_backups_root(self):
         profile = Path("/profile")
+        custom = self.dir / "b"  # absolute on every OS (has a drive on Windows)
         self.assertEqual(cfgmod.Config().backups_root(profile), profile / "backups")
-        self.assertEqual(cfgmod.Config(backup_dir="/b").backups_root(profile), Path("/b"))
+        self.assertEqual(cfgmod.Config(backup_dir=str(custom)).backups_root(profile), custom)
 
     def test_relative_backup_dir_falls_back_to_default(self):
         profile = Path("/profile")

@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 from pathlib import Path
 
 import gi
 
 gi.require_version("Gimp", "3.0")
-from gi.repository import Gimp  # noqa: E402
+from gi.repository import Gimp
 
-from . import PLUG_IN_BINARY  # noqa: E402
+from . import PLUG_IN_BINARY
 
 
 def profile_root() -> Path:
@@ -158,7 +159,5 @@ def direct_save_is_safe(scratch_dir: Path) -> bool:
     finally:
         probe.unlink(missing_ok=True)
         if image is not None:
-            try:
+            with suppress(Exception):
                 image.delete()
-            except Exception:
-                pass

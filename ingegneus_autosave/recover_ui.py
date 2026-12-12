@@ -12,11 +12,14 @@ from pathlib import Path
 import gi
 
 gi.require_version("Gimp", "3.0")
-from gi.repository import Gimp, Gio, GLib, GObject  # noqa: E402
+from gi.repository import Gimp, Gio, GLib, GObject
 
-from . import PLUG_IN_BINARY  # noqa: E402
-from . import config as config_mod  # noqa: E402
-from . import gimp_env, storage  # noqa: E402
+from . import (
+    PLUG_IN_BINARY,
+    gimp_env,
+    storage,
+)
+from . import config as config_mod
 
 RESPONSE_DELETE = 1
 
