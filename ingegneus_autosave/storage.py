@@ -34,7 +34,9 @@ MANIFEST = "session.json"
 LOCK = "session.lock"
 MANIFEST_VERSION = 1
 TMP_PREFIX = ".tmp-"
-SESSION_RE = re.compile(r"^\d{8}-\d{6}-\d+$")
+# "<date>-<time>-<pid>", plus "-c<image id>" for the folder an image's backups
+# are moved to when it is closed with unsaved changes (see Session.detach).
+SESSION_RE = re.compile(r"^\d{8}-\d{6}-\d+(-c\d+)?$")
 
 
 def make_session_id(now: float, pid: int) -> str:
@@ -137,6 +139,36 @@ class Session:
         self._write_manifest()
         return removed
 
+    def detach(self, image_id: int) -> Path | None:
+        """Keep the backups of an image that was closed with unsaved changes.
+
+        They move to a folder of their own that has no lock, which makes them
+        recoverable right away (the live session folder is skipped by
+        recovery) and lets them expire like any crash leftover.
+        """
+        entry = self._images.get(str(image_id))
+        if entry is None:
+            return None
+        target = self.root / f"{self.id}-c{image_id}"
+        target.mkdir(parents=True, exist_ok=True)
+        kept = dict(entry, closed_unsaved=True, closed=_iso(self._clock()))
+        # Manifest first, then files: an interruption leaves files listed in
+        # at least one manifest, never orphaned.
+        _write_manifest_data(target, {
+            "version": MANIFEST_VERSION,
+            "session": target.name,
+            "started": _iso(self._started),
+            "updated": _iso(self._clock()),
+            "images": {str(image_id): kept},
+        })
+        for name in entry["files"]:
+            src = self.dir / name
+            if src.is_file():
+                os.replace(src, target / name)
+        del self._images[str(image_id)]
+        self._write_manifest()
+        return target
+
     def has_backups(self, image_id: int) -> bool:
         return str(image_id) in self._images
 
@@ -165,6 +197,7 @@ class Backup:
     source: str | None
     files: list[Path]  # oldest -> newest, existing files only
     recovered: bool = False
+    closed_unsaved: bool = False  # closed by the user, not lost in a crash
 
     @property
     def latest(self) -> Path:
@@ -240,6 +273,7 @@ def _backups_in(session_dir: Path, data: dict) -> list[Backup]:
                     source=entry.get("source") or None,
                     files=files,
                     recovered=bool(entry.get("recovered")),
+                    closed_unsaved=bool(entry.get("closed_unsaved")),
                 )
             )
     return found
@@ -296,6 +330,42 @@ def copy_for_recovery(backup: Backup, fallback_dir: Path, now: float) -> Path:
             error = exc
     assert error is not None
     raise error
+
+
+def find_leftovers_in(roots: list[Path], exclude: str | None = None) -> list[Backup]:
+    """find_leftovers over several backup folders, newest first."""
+    found = [b for root in roots for b in find_leftovers(root, exclude)]
+    found.sort(key=lambda b: b.latest_mtime, reverse=True)
+    return found
+
+
+def remember_root(registry: Path, root: Path) -> None:
+    """Record a backup folder, so leftovers there are still found and pruned
+    after the user switches to another folder."""
+    roots = _read_roots(registry)
+    if str(root) not in roots:
+        roots.append(str(root))
+        atomic_write_text(Path(registry), json.dumps(roots, indent=2) + "\n")
+
+
+def known_roots(registry: Path, current: Path, default: Path) -> list[Path]:
+    """Current folder first, then the default and every remembered one."""
+    result: list[Path] = []
+    for candidate in [str(current), str(default), *_read_roots(registry)]:
+        path = Path(candidate)
+        if path not in result and (path == Path(current) or path.is_dir()):
+            result.append(path)
+    return result
+
+
+def _read_roots(registry: Path) -> list[str]:
+    try:
+        data = json.loads(Path(registry).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, list):
+        return []
+    return [r for r in data if isinstance(r, str) and Path(r).is_absolute()]
 
 
 def mark_recovered(backup: Backup) -> None:

@@ -17,7 +17,8 @@ class ImageState:
 @dataclass
 class Plan:
     save: list[ImageState] = field(default_factory=list)
-    discard: list[int] = field(default_factory=list)
+    discard: list[int] = field(default_factory=list)  # saved: backups not needed
+    closed: list[int] = field(default_factory=list)  # closed while unsaved: keep
 
 
 class Planner:
@@ -25,7 +26,10 @@ class Planner:
 
     An image is backed up once it has had unsaved changes for a full interval,
     then again every interval while it stays dirty. Backups of an image are
-    discarded when it becomes clean (the user saved it) or is closed.
+    discarded when it becomes clean (the user saved it). An image that
+    disappears while it still has backups was closed with unsaved changes
+    (e.g. "Discard Changes", possibly by mistake): it is reported in
+    ``closed`` so its backups can be kept for recovery.
     """
 
     def __init__(self, slack_s: float = 0.0) -> None:
@@ -43,7 +47,7 @@ class Planner:
         for img in images:
             seen.add(img.image_id)
             if not img.dirty:
-                self._forget(img.image_id, result)
+                self._forget(img.image_id, result.discard)
                 continue
             since = self._dirty_since.setdefault(img.image_id, now)
             start = max(since, self._last_attempt.get(img.image_id, since))
@@ -51,7 +55,7 @@ class Planner:
                 result.save.append(img)
         for image_id in list(self._dirty_since) + list(self._backed_up):
             if image_id not in seen:
-                self._forget(image_id, result)
+                self._forget(image_id, result.closed)
         return result
 
     def record(self, image_id: int, now: float, ok: bool) -> None:
@@ -64,10 +68,10 @@ class Planner:
         if ok:
             self._backed_up.add(image_id)
 
-    def _forget(self, image_id: int, result: Plan) -> None:
+    def _forget(self, image_id: int, bucket: list[int]) -> None:
         self._dirty_since.pop(image_id, None)
         self._last_attempt.pop(image_id, None)
         if image_id in self._backed_up:
             self._backed_up.discard(image_id)
-            if image_id not in result.discard:
-                result.discard.append(image_id)
+            if image_id not in bucket:
+                bucket.append(image_id)

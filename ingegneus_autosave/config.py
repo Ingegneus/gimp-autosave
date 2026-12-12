@@ -25,6 +25,7 @@ class Config:
     max_age_days: int = 7
     backup_dir: str = ""  # empty -> default folder inside the GIMP profile
     notify_on_startup: bool = True
+    skip_unchanged: bool = True
 
     def normalized(self) -> "Config":
         """Return a copy with every field coerced to its type and in range.

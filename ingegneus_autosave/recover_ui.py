@@ -73,7 +73,11 @@ def _report(opened: list[Path], failed: list[str]) -> None:
 
 
 def _describe(b: storage.Backup) -> tuple[str, str, str]:
-    name = b.name + ("  (opened before)" if b.recovered else "")
+    name = b.name
+    if b.closed_unsaved:
+        name += "  (closed without saving)"
+    if b.recovered:
+        name += "  (opened before)"
     when = time.strftime("%Y-%m-%d %H:%M", time.localtime(b.latest_mtime))
     return name, when, b.source or "(never saved)"
 
@@ -95,7 +99,7 @@ def _dialog(backups: list[storage.Backup]) -> list[storage.Backup]:
     box = dialog.get_content_area()
     box.set_spacing(8)
     label = Gtk.Label(
-        label="These images had unsaved changes when GIMP last closed.\n"
+        label="These images had unsaved changes when they were closed or GIMP ended.\n"
         "Each opened image is first copied next to its original file (or into your\n"
         "Pictures folder) as <name>-recovered-<date>.xcf, so it is safe to save.",
         xalign=0,
@@ -162,8 +166,8 @@ def _dialog(backups: list[storage.Backup]) -> list[storage.Backup]:
 
 def run(procedure, config, run_data):
     cfg = config_mod.load(gimp_env.config_path())
-    root = cfg.backups_root(gimp_env.profile_root())
-    backups = storage.find_leftovers(root)
+    roots = gimp_env.backup_roots(cfg)
+    backups = storage.find_leftovers_in(roots)
 
     if config.get_property("run-mode") != Gimp.RunMode.INTERACTIVE:
         # Non-interactive: open everything not yet recovered.
@@ -177,7 +181,8 @@ def run(procedure, config, run_data):
         return procedure.new_return_values(Gimp.PDBStatusType.SUCCESS, GLib.Error())
 
     if not backups:
-        Gimp.message(f"There are no autosaved images to recover.\n(Looked in {root})")
+        where = "\n".join(str(r) for r in roots)
+        Gimp.message(f"There are no autosaved images to recover.\n(Looked in:\n{where})")
         return procedure.new_return_values(Gimp.PDBStatusType.SUCCESS, GLib.Error())
 
     opened, failed = _open_all(_dialog(backups))

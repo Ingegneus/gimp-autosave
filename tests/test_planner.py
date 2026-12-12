@@ -47,15 +47,24 @@ class PlannerTests(unittest.TestCase):
         # and only once
         self.assertEqual(self.p.plan([img(1, dirty=False)], 360, INTERVAL).discard, [])
 
-    def test_closed_image_discards_backups(self):
+    def test_closed_unsaved_image_keeps_backups(self):
         self.p.plan([img(1), img(2)], 0, INTERVAL)
         self.p.record(1, 300, ok=True)
-        self.assertEqual(self.p.plan([img(2)], 330, INTERVAL).discard, [1])
+        plan = self.p.plan([img(2)], 330, INTERVAL)
+        self.assertEqual((plan.discard, plan.closed), ([], [1]))
+        self.assertEqual(self.p.plan([img(2)], 360, INTERVAL).closed, [])
+
+    def test_saved_then_closed_is_discard_only(self):
+        self.p.plan([img(1)], 0, INTERVAL)
+        self.p.record(1, 300, ok=True)
+        self.assertEqual(self.p.plan([img(1, dirty=False)], 330, INTERVAL).discard, [1])
+        self.assertEqual(self.p.plan([], 360, INTERVAL).closed, [])
 
     def test_no_discard_without_successful_backup(self):
         self.p.plan([img(1)], 0, INTERVAL)
         self.p.record(1, 300, ok=False)
-        self.assertEqual(self.p.plan([], 330, INTERVAL).discard, [])
+        plan = self.p.plan([], 330, INTERVAL)
+        self.assertEqual((plan.discard, plan.closed), ([], []))
 
     def test_dirty_again_after_save_restarts_the_wait(self):
         self.p.plan([img(1)], 0, INTERVAL)

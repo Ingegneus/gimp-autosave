@@ -33,6 +33,8 @@ _BOOL_ARGS = [
     ("enabled", "enabled", "_Enable autosave", "Periodically back up images with unsaved changes"),
     ("notify-on-startup", "notify_on_startup", "_Notify about recoverable images at startup",
      "Show a message when a previous session left recovery files"),
+    ("skip-unchanged", "skip_unchanged", "_Skip images unchanged since their last backup",
+     "Saves time on large idle images; a backup is still forced every 6th interval"),
 ]
 
 
@@ -68,15 +70,51 @@ def _pull(config) -> config_mod.Config:
     return config_mod.from_dict(values)
 
 
+def _open_location(path, parent) -> None:
+    from gi.repository import Gio
+
+    target = path if path.exists() else path.parent
+    try:
+        Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(str(target)).get_uri(), None)
+    except Exception as exc:
+        Gimp.message(f"Could not open {target}: {exc}")
+
+
+def _add_locations(dialog, cfg: config_mod.Config) -> None:
+    """Show where backups and the log are, with buttons to open them."""
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk
+
+    rows = [
+        ("Backups", cfg.backups_root(gimp_env.profile_root())),
+        ("Log", gimp_env.log_path()),
+    ]
+    grid = Gtk.Grid(column_spacing=8, row_spacing=4, margin=8)
+    for i, (title, path) in enumerate(rows):
+        grid.attach(Gtk.Label(label=title, xalign=0), 0, i, 1, 1)
+        label = Gtk.Label(label=str(path), xalign=0, selectable=True, hexpand=True)
+        label.set_line_wrap(True)
+        grid.attach(label, 1, i, 1, 1)
+        button = Gtk.Button(label="Open")
+        button.connect("clicked", lambda _b, p=path: _open_location(p, dialog))
+        grid.attach(button, 2, i, 1, 1)
+    frame = Gtk.Frame(label="Files", margin=8)
+    frame.add(grid)
+    dialog.get_content_area().pack_start(frame, False, False, 0)
+    frame.show_all()
+
+
 def run(procedure, config, run_data):
     path = gimp_env.config_path()
     if config.get_property("run-mode") == Gimp.RunMode.INTERACTIVE:
         from gi.repository import GimpUi
 
-        _push(config_mod.load(path), config)
+        current = config_mod.load(path)
+        _push(current, config)
         GimpUi.init(PLUG_IN_BINARY)
         dialog = GimpUi.ProcedureDialog.new(procedure, config, "Autosave Settings")
         dialog.fill(None)
+        _add_locations(dialog, current)
         accepted = dialog.run()
         dialog.destroy()
         if not accepted:

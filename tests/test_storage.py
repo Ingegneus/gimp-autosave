@@ -172,6 +172,36 @@ class LeftoverTests(TempRootCase):
         self.assertEqual(storage.find_leftovers(self.root), [])
 
 
+class DetachTests(TempRootCase):
+    def test_closed_image_is_recoverable_while_gimp_runs(self):
+        live = self.new_session(1)
+        a = write_backup(live, 1)
+        write_backup(live, 2, name="dog.png")
+        target = live.detach(1)
+        self.assertFalse(live.has_backups(1))
+        self.assertFalse(a.exists())
+        (b,) = storage.find_leftovers(self.root, exclude=live.id)
+        self.assertEqual(b.session_dir, target)
+        self.assertTrue(b.closed_unsaved)
+        self.assertEqual(b.latest.read_bytes(), b"gimp xcf file\0")
+        # the live session keeps the other image and stays hidden
+        self.assertTrue(live.has_backups(2))
+        self.assertEqual(live.detach(1), None)
+
+    def test_detached_folder_is_pruned_and_deleted_normally(self):
+        live = self.new_session(1)
+        write_backup(live, 1)
+        target = live.detach(1)
+        (b,) = storage.find_leftovers(self.root)
+        storage.delete_backup(b)
+        self.assertFalse(target.exists())
+        write_backup(live, 2)
+        target2 = live.detach(2)
+        storage.prune(self.root, max_age_days=1, now=time.time() + 1e9, exclude=live.id)
+        self.assertFalse(target2.exists())
+        self.assertTrue(live.dir.exists())
+
+
 class ManifestSafetyTests(TempRootCase):
     def test_manifest_cannot_point_outside_session(self):
         victim = self.root / "victim.xcf"
@@ -229,6 +259,36 @@ class RecoveryCopyTests(TempRootCase):
         storage.delete_backup(b)
         storage.prune(self.root, max_age_days=1, now=time.time() + 1e9)
         self.assertTrue(copy.exists())
+
+
+class RootRegistryTests(TempRootCase):
+    def test_roots_are_remembered_and_listed(self):
+        base = Path(self._tmp.name)
+        registry = base / "roots.json"
+        default, old, new = base / "default", base / "old", base / "new"
+        for d in (default, old):
+            d.mkdir()
+        storage.remember_root(registry, old)
+        storage.remember_root(registry, old)
+        storage.remember_root(registry, new)
+        self.assertEqual(json.loads(registry.read_text()), [str(old), str(new)])
+        # current first; missing remembered folders are dropped
+        self.assertEqual(storage.known_roots(registry, new, default), [new, default, old])
+
+    def test_broken_registry_is_ignored(self):
+        registry = Path(self._tmp.name) / "roots.json"
+        registry.write_text('{"x": 1}')
+        cur = Path(self._tmp.name) / "cur"
+        self.assertEqual(storage.known_roots(registry, cur, cur), [cur])
+
+    def test_leftovers_found_across_roots(self):
+        other = Path(self._tmp.name) / "other"
+        for root in (self.root, other):
+            s = storage.Session.create(root, clock=self.clock, pid=len(str(root)))
+            write_backup(s, 1)
+            s.close()
+            self.clock.t += 1
+        self.assertEqual(len(storage.find_leftovers_in([self.root, other])), 2)
 
 
 class PruneTests(TempRootCase):
